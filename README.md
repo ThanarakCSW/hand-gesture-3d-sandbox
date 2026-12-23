@@ -78,3 +78,7 @@ npm run preview
 
 - Edit `CFG` in `src/main.js` to adjust spring stiffness (`followK`, `followC`), scale bounds (`scaleMin`, `scaleMax`), spin friction, blur, `maxShapes`, `pinHoldSec`, and `edgeDeleteMargin`.
 - Edit the constants at the top of `src/hands.js` (`LEAD_GRACE_MS`, `TOOL_GRACE_MS`, `OPEN_MIN`, `OPEN_MAX`, `PINCH_MIN`, `PINCH_MAX`) to tune gesture sensitivity.
+
+## Credits
+
+- Based on and extended from [Ramazanm1nd3R/hands-detect-figer-motion](https://github.com/Ramazanm1nd3R/hands-detect-figer-motion) by Ramazan Ospan.
