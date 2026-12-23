@@ -59,10 +59,18 @@ class Track {
     this.fy = new OneEuro(1.5, 0.012);
     this.fs = new OneEuro(0.8, 0.003);
     this.fo = new OneEuro(2.5, 2.0);
+    this.fp = new OneEuro(3.0, 1.5);
+    this.fpx = new OneEuro(2.0, 0.015);
+    this.fpy = new OneEuro(2.0, 0.015);
     this.ftx = new OneEuro(2.5, 0.02);
     this.fty = new OneEuro(2.5, 0.02);
     this.hist = [];
+    this.fingerHistory = [];
+    this.side = d.side;
     this.fingers = d.fingers;
+    this.stableFingers = d.fingers;
+    this.pinching = false;
+    this.pinchLocked = false;
     this.vx = this.vy = this.twist = this.openRate = 0;
     this.tipX = this.tipY = this.angle = null;
     this.update(d, now);
@@ -74,14 +82,47 @@ class Track {
     this.rawX = d.x;
     this.rawY = d.y;
     this.pts = d.pts;
+    if (d.side) this.side = d.side;
     this.x = this.fx.filter(d.x, dt);
     this.y = this.fy.filter(d.y, dt);
     this.size = this.fs.filter(d.size, dt);
+
+    this.pinchRatio = this.fp.filter(d.pinchRatio, dt);
+    this.pinchX = this.fpx.filter(d.pinchX, dt);
+    this.pinchY = this.fpy.filter(d.pinchY, dt);
+    if (!this.pinching && this.pinchRatio < 0.36 && d.pinchOpenLoop) this.pinching = true;
+    else if (this.pinching && (this.pinchRatio > 0.48 || !d.pinchOpenLoop)) this.pinching = false;
 
     // Debounce: the finger count switches only after 3 identical frames in a row.
     this.hist.push(d.fingers);
     if (this.hist.length > 3) this.hist.shift();
     if (this.hist.length === 3 && this.hist.every((v) => v === d.fingers)) this.fingers = d.fingers;
+
+    // Lock finger-count shape before & during pinch so closing thumb+index never morphs the figure.
+    const approachingPinch = d.pinchOpenLoop && this.pinchRatio < 0.6;
+    if (!this.pinchLocked && (this.pinching || approachingPinch)) {
+      this.pinchLocked = true;
+      let restored = this.stableFingers;
+      for (let i = this.fingerHistory.length - 1; i >= 0; i--) {
+        const entry = this.fingerHistory[i];
+        if (entry.pinchRatio >= 0.62) {
+          restored = entry.fingers;
+          if (now - entry.t >= 110) break;
+        }
+      }
+      this.stableFingers = restored;
+    } else if (this.pinchLocked && !this.pinching && (this.pinchRatio > 0.66 || !d.pinchOpenLoop)) {
+      this.pinchLocked = false;
+      this.hist.length = 0;
+    }
+
+    if (!this.pinchLocked) {
+      this.stableFingers = this.fingers;
+      this.fingerHistory.push({ t: now, fingers: this.fingers, pinchRatio: this.pinchRatio });
+      while (this.fingerHistory.length > 0 && now - this.fingerHistory[0].t > 350) {
+        this.fingerHistory.shift();
+      }
+    }
 
     const open = this.fo.filter(d.open, dt);
     if (this.open !== undefined) this.openRate += 0.5 * ((open - this.open) / dt - this.openRate);
@@ -127,7 +168,7 @@ export async function startTracking(video, view) {
     return { x: (view.W - dw) / 2 + (1 - lm.x) * dw, y: (view.H - dh) / 2 + lm.y * dh };
   }
 
-  function measure(lm, world) {
+  function measure(lm, world, rawSide) {
     const pts = lm.map(toPx);
     let x = 0;
     let y = 0;
@@ -135,13 +176,24 @@ export async function startTracking(video, view) {
       x += pts[i].x / PALM.length;
       y += pts[i].y / PALM.length;
     }
+    const palm = dist3(world[0], world[9]) || 1;
+    const pinchRatio = dist3(world[4], world[8]) / palm;
+    // Exclude a closed fist where the index tip is tucked tightly against the palm.
+    const pinchOpenLoop = dist3(world[8], world[0]) > dist3(world[5], world[0]) * 1.2;
+    // Video feed is un-mirrored while display is mirrored, so MediaPipe's raw Left/Right are swapped.
+    const side = rawSide === 'Left' ? 'Right' : rawSide === 'Right' ? 'Left' : null;
     return {
       pts,
       x,
       y,
+      side,
       size: Math.max(dist2(pts[0], pts[9]), dist2(pts[5], pts[17]) * 1.3),
       fingers: countFingers(world),
       open: openness(world),
+      pinchRatio,
+      pinchOpenLoop,
+      pinchX: (pts[4].x + pts[8].x) * 0.5,
+      pinchY: (pts[4].y + pts[8].y) * 0.5,
       angle: Math.atan2(pts[9].y - pts[0].y, pts[9].x - pts[0].x),
     };
   }
@@ -150,7 +202,9 @@ export async function startTracking(video, view) {
   const near = (tr, d) => gap(tr, d) < Math.max(view.W * 0.25, tr.size * 3);
 
   function process(result, now) {
-    const dets = result.landmarks.map((lm, i) => measure(lm, result.worldLandmarks[i]));
+    const dets = result.landmarks.map((lm, i) =>
+      measure(lm, result.worldLandmarks[i], result.handedness?.[i]?.[0]?.categoryName),
+    );
 
     // Keep identities by position: MediaPipe does not give stable hand ids.
     if (lead && tool && dets.length === 2) {
@@ -188,19 +242,45 @@ export async function startTracking(video, view) {
   };
   video.requestVideoFrameCallback(onFrame);
 
+  function exportTrack(tr, now, side) {
+    return (
+      tr && {
+        x: tr.x,
+        y: tr.y,
+        tipX: tr.tipX,
+        tipY: tr.tipY,
+        size: tr.size,
+        side,
+        fingers: tr.stableFingers,
+        rawFingers: tr.fingers,
+        fist: tr.fingers === 0 && !tr.pinching,
+        open: tr.open,
+        openRate: tr.openRate,
+        pinchX: tr.pinchX,
+        pinchY: tr.pinchY,
+        pinching: tr.pinching,
+        pinchLocked: tr.pinchLocked,
+        pinchRatio: tr.pinchRatio,
+        vx: tr.vx,
+        vy: tr.vy,
+        twist: tr.twist,
+        fresh: now - tr.seen < 120,
+      }
+    );
+  }
+
   return {
     read(now) {
       expire(now);
+      let leadSide = lead?.side || null;
+      let toolSide = tool?.side || null;
+      if (lead && tool && (!leadSide || !toolSide || leadSide === toolSide)) {
+        leadSide = lead.x >= tool.x ? 'Right' : 'Left';
+        toolSide = leadSide === 'Right' ? 'Left' : 'Right';
+      }
       return {
-        lead: lead && { x: lead.x, y: lead.y, size: lead.size, fingers: lead.fingers },
-        tool: tool && {
-          open: tool.open,
-          openRate: tool.openRate,
-          vx: tool.vx,
-          vy: tool.vy,
-          twist: tool.twist,
-          fresh: now - tool.seen < 120,
-        },
+        lead: exportTrack(lead, now, leadSide),
+        tool: exportTrack(tool, now, toolSide),
         hands: [lead, tool].filter(Boolean).map((tr) => tr.pts),
       };
     },

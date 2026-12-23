@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -29,15 +29,41 @@
       #scene {
         will-change: filter;
       }
-      #hud {
+      #hud-bar {
         position: fixed;
         left: 20px;
         bottom: 18px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        z-index: 2;
+      }
+      #hud {
         font-size: 13px;
         letter-spacing: 0.02em;
         opacity: 0.75;
         font-variant-numeric: tabular-nums;
         text-shadow: 0 1px 6px #000;
+        pointer-events: none;
+      }
+      #clear-btn {
+        padding: 4px 10px;
+        border-radius: 999px;
+        border: 1px solid rgba(232, 236, 245, 0.24);
+        background: rgba(5, 6, 10, 0.65);
+        color: rgba(232, 236, 245, 0.9);
+        font: inherit;
+        font-size: 11.5px;
+        cursor: pointer;
+        backdrop-filter: blur(8px);
+        transition: opacity 0.2s, border-color 0.2s, background 0.2s;
+      }
+      #clear-btn:hover {
+        border-color: rgba(125, 249, 255, 0.65);
+        background: rgba(20, 26, 40, 0.8);
+      }
+      #clear-btn[hidden] {
+        display: none;
       }
       #status {
         position: fixed;
@@ -51,14 +77,249 @@
         text-shadow: 0 1px 12px #000;
         transition: opacity 0.4s;
       }
+      #tips {
+        position: fixed;
+        right: 20px;
+        bottom: 18px;
+        width: 304px;
+        max-width: calc(100vw - 40px);
+        padding: 11px 13px;
+        border-radius: 14px;
+        background: rgba(5, 6, 10, 0.62);
+        border: 1px solid rgba(232, 236, 245, 0.16);
+        backdrop-filter: blur(8px);
+        font-size: 11.5px;
+        line-height: 1.35;
+        color: rgba(232, 236, 245, 0.9);
+        pointer-events: none;
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+      }
+      #tips .tips-title {
+        font-weight: 600;
+        font-size: 11px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        opacity: 0.7;
+        margin-bottom: 7px;
+      }
+      #tips .tips-group + .tips-group {
+        margin-top: 9px;
+        padding-top: 8px;
+        border-top: 1px solid rgba(232, 236, 245, 0.1);
+      }
+      #tips .tips-hand {
+        font-weight: 600;
+        font-size: 12px;
+        margin-bottom: 5px;
+      }
+      #tips .tips-lead {
+        color: #7df9ff;
+      }
+      #tips .tips-tool {
+        color: #ff6bd6;
+      }
+      #tips .tips-both {
+        color: #e8ecf5;
+      }
+      #tips .tips-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 4px;
+      }
+      #tips .tips-row svg {
+        flex: none;
+      }
+      #tips .tips-shapes {
+        display: grid;
+        grid-template-columns: repeat(6, 1fr);
+        gap: 4px;
+        margin-top: 6px;
+      }
+      #tips .tips-card {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        padding: 4px 2px;
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid rgba(232, 236, 245, 0.08);
+      }
+      #tips .tips-num {
+        font-size: 10px;
+        opacity: 0.65;
+        font-variant-numeric: tabular-nums;
+      }
     </style>
   </head>
   <body>
     <video id="cam" autoplay playsinline muted></video>
     <canvas id="skeleton"></canvas>
     <canvas id="scene"></canvas>
-    <div id="status">Загрузка модели и камеры…</div>
-    <div id="hud"></div>
+    <div id="status">Loading model and camera…</div>
+    <div id="hud-bar">
+      <div id="hud"></div>
+      <button id="clear-btn" type="button" hidden>Clear (C)</button>
+    </div>
+    <aside id="tips" aria-label="Gesture Tips">
+      <div class="tips-title">Tips</div>
+      <div class="tips-group">
+        <div class="tips-hand tips-lead">1st Hand (Lead)</div>
+        <div class="tips-row">
+          <svg width="26" height="24" viewBox="0 0 28 26" fill="none" stroke="#7df9ff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="14" cy="4.5" r="2.2" stroke-dasharray="1.5 1.5"/>
+            <path d="M9 10 L14 8 L19 10" opacity="0.6"/>
+            <path d="M10 18 C10 16 11.5 15 14 15 C16.5 15 18 16 18 18 L17.6 22.5 C17.4 23.6 16 24.5 14 24.5 C12 24.5 10.6 23.6 10.4 22.5 Z"/>
+            <path d="M11 15.5 V11.5 M13 15 V10.5 M15 15 V11 M17 15.5 V12.5"/>
+          </svg>
+          <span>Move fingertip — shape attaches &amp; follows</span>
+        </div>
+        <div class="tips-row">
+          <svg width="26" height="24" viewBox="0 0 28 26" fill="none" stroke="#7df9ff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="10" cy="11" r="3"/>
+            <path d="M13 11 H18 M15.5 8.5 V13.5" opacity="0.75"/>
+            <path d="M7 20 C8 16 10 14.5 13 14 L18 11.5"/>
+            <path d="M12 20 L18 17.5"/>
+          </svg>
+          <span>Pinch empty — pin &amp; spawn (max 6)</span>
+        </div>
+        <div class="tips-row">
+          <svg width="26" height="24" viewBox="0 0 28 26" fill="none" stroke="#7df9ff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="6" y="7" width="8" height="8" rx="1.5" stroke-dasharray="2 1.5"/>
+            <path d="M17 11 H23 M20.5 8.5 L23 11 L20.5 13.5"/>
+            <path d="M8 20 L12 15"/>
+          </svg>
+          <span>Pinch shape — grab, move &amp; throw off-edge</span>
+        </div>
+        <div class="tips-shapes" aria-label="0 to 5 fingers change the shape">
+          <div class="tips-card" title="0 fingers: Cylinder">
+            <svg width="24" height="24" viewBox="0 0 28 28" fill="none" stroke="#7df9ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 16 C9 14 11 13 14 13 C17 13 19 14 19 16 L18.5 22 C18.3 23.6 16.5 24.6 14 24.6 C11.5 24.6 9.7 23.6 9.5 22 Z"/>
+              <path d="M10.5 16 H17.5" opacity="0.5"/>
+            </svg>
+            <svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="#c8d8ff" stroke-width="1.5" aria-hidden="true">
+              <ellipse cx="11" cy="6" rx="5.5" ry="2.2"/>
+              <path d="M5.5 6 V16 C5.5 17.2 8 18.2 11 18.2 C14 18.2 16.5 17.2 16.5 16 V6"/>
+            </svg>
+            <span class="tips-num">0</span>
+          </div>
+          <div class="tips-card" title="1 finger: Line">
+            <svg width="24" height="24" viewBox="0 0 28 28" fill="none" stroke="#7df9ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 17 C9 15 11 14 14 14 C17 14 19 15 19 17 L18.5 22.5 C18.3 23.8 16.5 24.8 14 24.8 C11.5 24.8 9.7 23.8 9.5 22.5 Z"/>
+              <path d="M11 14.5 V5"/>
+            </svg>
+            <svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="#7df9ff" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <path d="M11 4 V18"/>
+            </svg>
+            <span class="tips-num">1</span>
+          </div>
+          <div class="tips-card" title="2 fingers: Flat frame">
+            <svg width="24" height="24" viewBox="0 0 28 28" fill="none" stroke="#7df9ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 17 C9 15 11 14 14 14 C17 14 19 15 19 17 L18.5 22.5 C18.3 23.8 16.5 24.8 14 24.8 C11.5 24.8 9.7 23.8 9.5 22.5 Z"/>
+              <path d="M11 14.5 V5.5 M14 14 V4"/>
+            </svg>
+            <svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="#7dffb2" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6.5 6 L15.5 4.2 L15.5 16 L6.5 17.8 Z"/>
+            </svg>
+            <span class="tips-num">2</span>
+          </div>
+          <div class="tips-card" title="3 fingers: Triangular prism">
+            <svg width="24" height="24" viewBox="0 0 28 28" fill="none" stroke="#7df9ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 17 C9 15 11 14 14 14 C17 14 19 15 19 17 L18.5 22.5 C18.3 23.8 16.5 24.8 14 24.8 C11.5 24.8 9.7 23.8 9.5 22.5 Z"/>
+              <path d="M10.8 14.5 V5.5 M13.6 14 V4 M16.4 14.5 V5.5"/>
+            </svg>
+            <svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="#ffe66d" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true">
+              <path d="M11 4 L17 8 L5 8 Z M5 15 L11 18.5 L17 15 M5 8 V15 M11 8 V18.5 M17 8 V15"/>
+            </svg>
+            <span class="tips-num">3</span>
+          </div>
+          <div class="tips-card" title="4 fingers: Cube">
+            <svg width="24" height="24" viewBox="0 0 28 28" fill="none" stroke="#7df9ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 17 C9 15 11 14 14 14 C17 14 19 15 19 17 L18.5 22.5 C18.3 23.8 16.5 24.8 14 24.8 C11.5 24.8 9.7 23.8 9.5 22.5 Z"/>
+              <path d="M10.3 14.8 V5.5 M12.8 14.2 V4 M15.3 14.2 V5.5 M17.7 15.2 V7.5"/>
+            </svg>
+            <svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="#ffa05a" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true">
+              <path d="M11 3.5 L17 6.8 L11 10 L5 6.8 Z M5 6.8 V15 L11 18.3 L17 15 V6.8 M11 10 V18.3"/>
+            </svg>
+            <span class="tips-num">4</span>
+          </div>
+          <div class="tips-card" title="5 fingers: Pentagonal prism">
+            <svg width="24" height="24" viewBox="0 0 28 28" fill="none" stroke="#7df9ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 17 C9 15 11 14 14 14 C17 14 19 15 19 17 L18.5 22.5 C18.3 23.8 16.5 24.8 14 24.8 C11.5 24.8 9.7 23.8 9.5 22.5 Z"/>
+              <path d="M9.5 19.5 L5 14.5 M10.5 14.8 V5.5 M13 14.2 V4 M15.5 14.2 V5.5 M17.8 15.2 V7.5"/>
+            </svg>
+            <svg width="20" height="20" viewBox="0 0 22 22" fill="none" stroke="#ff6bd6" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true">
+              <path d="M11 3.5 L17 6 L15 9.8 L7 9.8 L5 6 Z M5 6 V14.5 L7 18.2 L15 18.2 L17 14.5 V6 M7 9.8 V18.2 M15 9.8 V18.2"/>
+            </svg>
+            <span class="tips-num">5</span>
+          </div>
+        </div>
+      </div>
+      <div class="tips-group">
+        <div class="tips-hand tips-tool">2nd Hand (Tool)</div>
+        <div class="tips-row">
+          <svg width="26" height="22" viewBox="0 0 28 24" fill="none" stroke="#ff6bd6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M7 18 C7 14 9 11 13 10 L17 7"/>
+            <path d="M10 19 L17 16"/>
+            <path d="M20 7 V15 M18 9 L20 6.5 L22 9 M18 13 L20 15.5 L22 13"/>
+          </svg>
+          <span>Open / pinch — grow / shrink</span>
+        </div>
+        <div class="tips-row">
+          <svg width="26" height="22" viewBox="0 0 28 24" fill="none" stroke="#ff6bd6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 20 L13 12 L15 5"/>
+            <path d="M6 8 C11 3 19 3 23 8" stroke-dasharray="2 2"/>
+            <path d="M21 5.5 L23.5 8.2 L20 9"/>
+          </svg>
+          <span>Quick flick — spin figure</span>
+        </div>
+        <div class="tips-row">
+          <svg width="26" height="22" viewBox="0 0 28 24" fill="none" stroke="#ff6bd6" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M11 19 L11 11 M14 19 L14 9 M17 19 L17 11"/>
+            <path d="M6 12 C6 7 10 4 14 4 C18 4 22 7 22 12"/>
+            <path d="M20 10 L22 12.5 L24 10"/>
+          </svg>
+          <span>Twist wrist — roll figure</span>
+        </div>
+      </div>
+      <div class="tips-group">
+        <div class="tips-hand tips-both">Both Hands</div>
+        <div class="tips-row">
+          <svg width="26" height="22" viewBox="0 0 28 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 17 V10 M7 17 V8 M9 17 V8 M11 17 V10 M3.5 15 L5 13" stroke="#7df9ff"/>
+            <path d="M17 17 V10 M19 17 V8 M21 17 V8 M23 17 V10 M24.5 15 L23 13" stroke="#ff6bd6"/>
+            <path d="M12.5 5 H15.5 M14 3.5 V6.5" stroke="#ffffff"/>
+          </svg>
+          <span>Both 5 fingers — move, zoom &amp; tilt all</span>
+        </div>
+        <div class="tips-row">
+          <svg width="26" height="22" viewBox="0 0 28 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="8" cy="12" r="3" stroke="#ff5a7a"/>
+            <path d="M15 15 C15 12.5 17 11.5 19.5 11.5 C22 11.5 23.5 12.5 23.5 15 L23 19 H15.5 Z" stroke="#7df9ff"/>
+            <path d="M17.5 8 L21.5 4 M21.5 8 L17.5 4" stroke="#ff5a7a"/>
+          </svg>
+          <span>Right pinch + Left fist ×2 — delete shape</span>
+        </div>
+        <div class="tips-row">
+          <svg width="26" height="22" viewBox="0 0 28 24" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 17 C5 13 7 11 9 11 V7 M9 14 V6" stroke="#7df9ff"/>
+            <path d="M23 17 C23 13 21 11 19 11 V7 M19 14 V6" stroke="#ff6bd6"/>
+            <circle cx="14" cy="12" r="2.2" stroke="#ffffff"/>
+            <path d="M11.5 12 H9.5 M16.5 12 H18.5" stroke="#ffffff"/>
+          </svg>
+          <span>Clap &amp; apart — implode, burst &amp; reset</span>
+        </div>
+        <div class="tips-row">
+          <svg width="26" height="22" viewBox="0 0 28 24" fill="none" stroke="#ffd86b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="13" r="3.5" stroke-dasharray="2 1.5"/>
+            <circle cx="17" cy="13" r="3.5" stroke-dasharray="2 1.5"/>
+            <path d="M14 3 V7 M8 6 L10.5 8.5 M20 6 L17.5 8.5"/>
+          </svg>
+          <span>Merge shapes + clap — Supernova!</span>
+        </div>
+      </div>
+    </aside>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
